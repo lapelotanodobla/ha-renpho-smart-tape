@@ -12,7 +12,7 @@ from homeassistant.helpers.event import async_call_later
 
 from . import RenphoSmartTapeConfigEntry
 from .entity import TapeEntity
-from .protocol import MODES
+from .protocol import DISPLAY_UNITS, MODES
 
 LIVE_MIN_INTERVAL = 0.25  # sliding the tape can stream readings; 4/s is plenty and spares the recorder
 
@@ -27,7 +27,10 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     tape = entry.runtime_data
-    async_add_entities([LiveLengthSensor(tape), LastMeasurementSensor(tape), ModeSensor(tape)])
+    async_add_entities(
+        [LiveLengthSensor(tape), LastMeasurementSensor(tape), ModeSensor(tape),
+         DisplayUnitSensor(tape)]
+    )
 
 
 class LiveLengthSensor(TapeEntity, SensorEntity):
@@ -95,15 +98,15 @@ class LastMeasurementSensor(TapeEntity, RestoreSensor):
         return measured if measured is not None else self._restored
 
 
-class ModeSensor(TapeEntity, RestoreSensor):
-    """Length or circumference (long press of M). In circumference mode the tape adds 22 mm."""
+class _TapeSettingSensor(TapeEntity, RestoreSensor):
+    """A setting the tape reports in every frame. Kept while the tape is off."""
 
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = list(MODES.values())
     _needs_connection = False
+    _state_attr: str
 
     def __init__(self, tape) -> None:
-        super().__init__(tape, "mode")
+        super().__init__(tape, self._state_attr)
         self._restored: str | None = None
 
     async def async_added_to_hass(self) -> None:
@@ -113,4 +116,18 @@ class ModeSensor(TapeEntity, RestoreSensor):
 
     @property
     def native_value(self) -> str | None:
-        return self.tape.state.mode or self._restored
+        return getattr(self.tape.state, self._state_attr) or self._restored
+
+
+class ModeSensor(_TapeSettingSensor):
+    """Length or circumference (long press of M). In circumference mode the tape adds 22 mm."""
+
+    _attr_options = list(MODES.values())
+    _state_attr = "mode"
+
+
+class DisplayUnitSensor(_TapeSettingSensor):
+    """What the tape's screen shows (short press of M). Lengths in HA are always cm."""
+
+    _attr_options = list(DISPLAY_UNITS.values())
+    _state_attr = "display_unit"

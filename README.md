@@ -14,6 +14,7 @@ The protocol was confirmed on the tape itself, see [PROTOCOL.md](PROTOCOL.md).
 | `sensor.…_length` | Live length in cm while you slide the tape (up to 4 updates/s). Unavailable while the tape is off. |
 | `sensor.…_last_measurement` | Length when you last pressed save, in cm. Kept while the tape is off. |
 | `sensor.…_mode` | `length` or `circumference` (long press of M). In circumference mode the tape adds 22 mm for the locking pin, so lengths already include it. Kept while the tape is off. |
+| `sensor.…_display_unit` | `cm` or `in`: what the tape's screen shows (short press of M). Lengths in Home Assistant stay in cm. Kept while the tape is off. |
 | `event.…_activity` | `measured` (`cm`, `mode`), once per short press of save · `tare` when a long press of save zeroes the tape |
 | `switch.…_keep_connected` | Turn off to release the tape so a phone or the Renpho app can connect (one connection at a time) |
 | `binary_sensor.…_connected` | Diagnostic |

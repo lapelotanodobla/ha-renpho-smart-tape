@@ -31,6 +31,13 @@
           "length": "Length",
           "circumference": "Circumference"
         }
+      },
+      "display_unit": {
+        "name": "Display unit",
+        "state": {
+          "cm": "cm",
+          "in": "in"
+        }
       }
     },
     "binary_sensor": {

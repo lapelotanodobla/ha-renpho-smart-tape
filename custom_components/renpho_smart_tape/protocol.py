@@ -66,11 +66,13 @@ class TapeState:
     live_mm: float | None = None
     measured_mm: float | None = None
     mode: str | None = None
+    display_unit: str | None = None
     _in_burst: bool = False
 
     def feed(self, reading: Reading) -> list[TapeEvent]:
         self.live_mm = reading.mm
         self.mode = reading.mode
+        self.display_unit = reading.display_unit
         # One press sends ~4 'S' frames in a row; live frames come in between presses.
         first, self._in_burst = reading.sent and not self._in_burst, reading.sent
         if not first:

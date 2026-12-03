@@ -160,3 +160,15 @@ def test_measured_event_carries_the_mode():
         protocol.TapeEvent("measured", {"cm": 30.0, "mode": "circumference"})
     ]
     assert state.mode == "circumference"
+
+
+def test_state_follows_the_display_unit():
+    # 17:20 capture: short presses of M flip the display at 31.9 cm and 20.9 cm.
+    state = protocol.TapeState()
+    seen = []
+    for f in captured("dump-1720.log"):
+        if (r := protocol.parse(f)) is not None:
+            state.feed(r)
+            if not seen or seen[-1] != state.display_unit:
+                seen.append(state.display_unit)
+    assert seen == ["in", "cm", "in"]
