@@ -13,6 +13,7 @@ from homeassistant.components import bluetooth
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 
+from .assignment import Assigner
 from .protocol import NOTIFY_UUID, TapeEvent, TapeState, parse
 
 _LOGGER = logging.getLogger(__name__)
@@ -47,6 +48,12 @@ class TapeConnection:
         self._event_listeners: list[Callable[[TapeEvent], None]] = []
         self._unsub_adv: CALLBACK_TYPE | None = None
         self._services_logged = False
+        # Default body part (None: off). on_history_change persists the assigner's history.
+        self.assigner: Assigner | None = None
+        self.on_history_change: Callable[[], None] | None = None
+        self.last_assigned = False  # whether the last saved length went to the default body part
+        self.person: str | None = None  # person entity the default body part belongs to
+        self.person_away: Callable[[], bool] = lambda: False
 
     # ---- listeners -------------------------------------------------------
 
@@ -163,7 +170,7 @@ class TapeConnection:
                     _LOGGER.debug("%s: unrecognised tape notification: %s", self.address, bytes(data).hex(" "))
                 return
             received += 1
-            events = self.state.feed(reading)
+            events = [self._assign(event) for event in self.state.feed(reading)]
             self._changed()
             for event in events:
                 for listener in list(self._event_listeners):
@@ -221,6 +228,35 @@ class TapeConnection:
                 _LOGGER.debug("%s: service %s: %s", self.address, service.uuid, chars)
         except Exception as err:  # noqa: BLE001 - diagnostics only
             _LOGGER.debug("%s: could not list services: %s", self.address, err)
+
+    def _assign(self, event: TapeEvent) -> TapeEvent:
+        """Add body_part to a measured event: the default one if the length fits it, else None."""
+        if event.type != "measured" or self.assigner is None:
+            return event
+        self.last_assigned = not self.person_away() and self.assigner.fits(
+            event.data["cm"], event.data["mode"]
+        )
+        if self.last_assigned:
+            self._record(event.data["cm"])
+        return TapeEvent(event.type, {
+            **event.data,
+            "body_part": self.assigner.body_part if self.last_assigned else None,
+            "person": self.person if self.last_assigned else None,
+        })
+
+    def _record(self, cm: float) -> None:
+        self.assigner.record(cm)
+        if self.on_history_change is not None:
+            self.on_history_change()
+
+    @callback
+    def assign_last(self) -> None:
+        """File the last saved length under the default body part although it did not fit."""
+        if self.assigner is None or self.state.measured_mm is None or self.last_assigned:
+            raise HomeAssistantError("There is no unassigned measurement to save")
+        self.last_assigned = True
+        self._record(round(self.state.measured_mm / 10, 2))
+        self._changed()
 
     async def _close_pending(self) -> bool:
         client = self._closing_client

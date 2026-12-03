@@ -4,13 +4,18 @@ from __future__ import annotations
 
 from time import monotonic
 
-from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import (
+    RestoreSensor,
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.const import UnitOfLength
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_call_later
 
-from . import RenphoSmartTapeConfigEntry
+from . import RenphoSmartTapeConfigEntry, measurement_name
 from .entity import TapeEntity
 from .protocol import DISPLAY_UNITS, MODES
 
@@ -27,10 +32,10 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     tape = entry.runtime_data
-    async_add_entities(
-        [LiveLengthSensor(tape), LastMeasurementSensor(tape), ModeSensor(tape),
-         DisplayUnitSensor(tape)]
-    )
+    entities = [LiveLengthSensor(tape), LastMeasurementSensor(tape), ModeSensor(tape), DisplayUnitSensor(tape)]
+    if tape.assigner is not None:
+        entities.append(DefaultMeasurementSensor(tape, measurement_name(hass, tape)))
+    async_add_entities(entities)
 
 
 class LiveLengthSensor(TapeEntity, SensorEntity):
@@ -131,3 +136,24 @@ class DisplayUnitSensor(_TapeSettingSensor):
 
     _attr_options = list(DISPLAY_UNITS.values())
     _state_attr = "display_unit"
+
+
+class DefaultMeasurementSensor(TapeEntity, SensorEntity):
+    """Saved lengths that fit the default body part (and person): its history over time."""
+
+    _attr_device_class = SensorDeviceClass.DISTANCE
+    _attr_native_unit_of_measurement = UnitOfLength.CENTIMETERS
+    _attr_suggested_display_precision = 1
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _needs_connection = False
+
+    def __init__(self, tape, name: str) -> None:
+        super().__init__(tape, "default_measurement")
+        # One entity (and statistics) per person and body part.
+        self._attr_unique_id = f"{tape.address}_{tape.person or 'default'}_{tape.assigner.body_part}"
+        self._attr_translation_placeholders = {"measurement": name}
+        self._attr_extra_state_attributes = {"body_part": tape.assigner.body_part, "person": tape.person}
+
+    @property
+    def native_value(self) -> float | None:
+        return self.tape.assigner.latest

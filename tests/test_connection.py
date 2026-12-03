@@ -240,3 +240,35 @@ def test_release_retries_a_still_connected_client_and_reports_persistent_failure
         await tape.set_hold(False)
         assert not client.is_connected and len(clients) == 1
     run(radio, scenario)
+
+
+def test_default_body_part_files_what_fits_and_flags_the_rest(radio):
+    async def scenario(tape, clients, factory, m):
+        assignment = sys.modules[m.__package__ + ".assignment"]
+        tape.assigner = assignment.Assigner("waist", history=[85.0, 86.0, 85.5])
+        tape.person = "person.alex"
+        saves, events = [], []
+        tape.on_history_change = lambda: saves.append(list(tape.assigner.history))
+        tape.add_event_listener(lambda event: events.append(event.data))
+        tape.start()
+        await eventually(lambda: tape.connected)
+        notify = clients[0].notifications[m.NOTIFY_UUID]
+
+        def press(text):
+            notify(None, text.encode() + b"\n")  # one frame of the burst is enough
+            notify(None, LIVE_ZERO)
+
+        press("*08620;00000;0001SM")  # 86.2 cm: fits
+        press("*06210;00000;0001SM")  # 62.1 cm: someone else / another body part
+        assert [(e["cm"], e["body_part"], e["person"]) for e in events] == [
+            (86.2, "waist", "person.alex"), (62.1, None, None)]
+        assert tape.assigner.latest == 86.2 and not tape.last_assigned and len(saves) == 1
+        tape.assign_last()  # the "save anyway" button
+        assert tape.assigner.latest == 62.1 and tape.last_assigned and len(saves) == 2
+        with pytest.raises(RuntimeError):
+            tape.assign_last()  # nothing left to assign
+
+        tape.person_away = lambda: True
+        press("*08600;00000;0001SM")  # fits, but the person is away
+        assert events[-1]["body_part"] is None and tape.assigner.latest == 62.1
+    run(radio, scenario)

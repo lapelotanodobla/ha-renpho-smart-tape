@@ -38,6 +38,9 @@
           "cm": "cm",
           "in": "in"
         }
+      },
+      "default_measurement": {
+        "name": "{measurement}"
       }
     },
     "binary_sensor": {
@@ -60,6 +63,30 @@
               "tare": "Zeroed"
             }
           }
+        }
+      }
+    },
+    "button": {
+      "assign_last": {
+        "name": "Save last measurement as {measurement}"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "description": "Every length you save with the tape's save button goes to the default body part, unless it does not look like one: then it only shows as the last measurement, and a notification lets you keep it anyway.",
+        "data": {
+          "body_part": "Default body part",
+          "person": "Person (optional)",
+          "tolerance_cm": "Tolerance",
+          "circumference_only": "Only circumference mode"
+        },
+        "data_description": {
+          "body_part": "Off: saved lengths only update the last measurement.",
+          "person": "Whose body part it is. Their own sensor and history; nothing is filed while they are away.",
+          "tolerance_cm": "How far from the median of the last 5 values a length may be. Until there are 3 values, any plausible length for the body part fits.",
+          "circumference_only": "Only accept lengths measured with the locking pin in (circumference mode)."
         }
       }
     }

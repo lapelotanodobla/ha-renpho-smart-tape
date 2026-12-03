@@ -10,10 +10,22 @@ from homeassistant.components.bluetooth import (
     BluetoothServiceInfoBleak,
     async_discovered_service_info,
 )
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.const import CONF_ADDRESS
+from homeassistant.core import callback
+from homeassistant.helpers import selector
 
-from .const import DOMAIN, LOCAL_NAMES
+from .assignment import DEFAULT_TOLERANCE_CM, NAMES
+from .const import (
+    CONF_BODY_PART,
+    CONF_CIRCUMFERENCE_ONLY,
+    CONF_PERSON,
+    CONF_TOLERANCE,
+    DEFAULT_BODY_PART,
+    DOMAIN,
+    LOCAL_NAMES,
+    OFF,
+)
 
 MANUFACTURER_ID = 0x1A10  # Renpho, shared with its scales (food scale 00 0d, bathroom 00 04)
 DATA_PREFIX = b"\x00\x08"
@@ -27,6 +39,11 @@ def _is_tape(info: BluetoothServiceInfoBleak) -> bool:
 
 class RenphoSmartTapeConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return RenphoSmartTapeOptionsFlow()
 
     def __init__(self) -> None:
         self._discovery: BluetoothServiceInfoBleak | None = None
@@ -77,4 +94,34 @@ class RenphoSmartTapeConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema({vol.Required(CONF_ADDRESS): vol.In(self._found)}),
+        )
+
+
+class RenphoSmartTapeOptionsFlow(OptionsFlowWithReload):
+    """Default body part (and person) that saved lengths go to unless they do not fit."""
+
+    async def async_step_init(self, user_input=None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(title="", data=user_input)
+        options = self.config_entry.options
+        person = options.get(CONF_PERSON)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema({
+                vol.Required(
+                    CONF_BODY_PART, default=options.get(CONF_BODY_PART, DEFAULT_BODY_PART)
+                ): vol.In({OFF: "Off", **NAMES}),
+                vol.Optional(
+                    CONF_PERSON, **({"description": {"suggested_value": person}} if person else {})
+                ): selector.EntitySelector(selector.EntitySelectorConfig(domain="person")),
+                vol.Required(
+                    CONF_TOLERANCE, default=options.get(CONF_TOLERANCE, DEFAULT_TOLERANCE_CM)
+                ): selector.NumberSelector(selector.NumberSelectorConfig(
+                    min=1, max=20, step=0.5, unit_of_measurement="cm",
+                    mode=selector.NumberSelectorMode.BOX,
+                )),
+                vol.Required(
+                    CONF_CIRCUMFERENCE_ONLY, default=options.get(CONF_CIRCUMFERENCE_ONLY, False)
+                ): bool,
+            }),
         )
