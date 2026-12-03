@@ -1,0 +1,60 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "bluetooth_confirm": {
+        "description": "Set up {name}? Keep the tape switched on while it connects."
+      },
+      "user": {
+        "description": "Switch the tape on, then pick it.",
+        "data": {
+          "address": "Tape"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "This tape is already set up.",
+      "no_devices_found": "No Renpho smart tape found. Switch it on (press the button) and try again."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "length": {
+        "name": "Length"
+      },
+      "last_measurement": {
+        "name": "Last measurement"
+      },
+      "mode": {
+        "name": "Mode",
+        "state": {
+          "length": "Length",
+          "circumference": "Circumference"
+        }
+      }
+    },
+    "binary_sensor": {
+      "connected": {
+        "name": "Connected"
+      }
+    },
+    "switch": {
+      "keep_connected": {
+        "name": "Keep connected"
+      }
+    },
+    "event": {
+      "activity": {
+        "name": "Activity",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "measured": "Measured",
+              "tare": "Zeroed"
+            }
+          }
+        }
+      }
+    }
+  }
+}
